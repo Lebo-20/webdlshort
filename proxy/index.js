@@ -47,8 +47,9 @@ app.get('/proxy', async (req, res) => {
   } catch (err) {
     return res.status(400).json({ status: 'error', code: 'INVALID_ENCODING' });
   }
-
-  const isM3U8 = targetUrl.toLowerCase().includes('.m3u8');
+  const lowUrl = targetUrl.toLowerCase();
+  const isM3U8 = lowUrl.includes('.m3u8');
+  const isVTT = lowUrl.includes('.vtt') || lowUrl.includes('subtitle');
   const requestHeaders = getHeadersForRequest(targetUrl);
   
   if (cookieVal) {
@@ -83,11 +84,16 @@ app.get('/proxy', async (req, res) => {
     res.status(upstreamResponse.status);
     
     // Relay MIME type correctly
-    const contentType = upstreamResponse.headers['content-type'] || (isM3U8 ? 'application/vnd.apple.mpegurl' : 'video/mp2t');
+    let contentType = upstreamResponse.headers['content-type'];
+    if (!contentType) {
+      if (isM3U8) contentType = 'application/vnd.apple.mpegurl';
+      else if (isVTT) contentType = 'text/vtt';
+      else contentType = 'video/mp2t';
+    }
     res.setHeader('Content-Type', contentType);
     
     // Performance: Browser Caching (Heuristic)
-    // Don't cache manifests (often updated), cache segments for 1 hour
+    // Don't cache manifests (often updated), cache segments & subtitles for 1 hour
     if (isM3U8) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     } else {
