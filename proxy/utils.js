@@ -1,0 +1,41 @@
+import { URL } from 'url';
+
+/**
+ * Rotating User-Agents to simulate various real browsers
+ */
+const USER_AGENTS = [
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:122.0) Gecko/20100101 Firefox/122.0'
+];
+
+export const getRotatingUA = () => USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
+
+/**
+ * Robustly resolve relative URLs while maintaining signed query parameters.
+ * @param {string} relativePath - The path from the .m3u8 line
+ * @param {string} baseUri - The full original playlist URL
+ */
+export const resolveUrl = (relativePath, baseUri) => {
+  try {
+    const absolute = new URL(relativePath, baseUri);
+    // Explicitly ensure query parameters from baseUri are inherited if NOT present in relativePath (optional)
+    // Most CDNs (like CloudFront) put the signature on EVERY segment line or as a base param.
+    // Standard URL resolution already preserves query params if they're part of the relativePath.
+    return absolute.toString();
+  } catch (e) {
+    return relativePath;
+  }
+};
+
+/**
+ * Detect CDN type based on URL patterns
+ */
+export const identifyCDN = (url) => {
+  if (url.includes('cloudfront.net') || url.includes('cf.velolo.tv')) return 'CLOUDFRONT';
+  if (url.includes('bunnycdn.com') || url.includes('bunny.velolo.tv')) return 'BUNNY';
+  if (url.includes('akamai') || url.includes('akamaized.net')) return 'AKAMAI';
+  return 'GENERIC';
+};

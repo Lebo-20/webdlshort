@@ -1,0 +1,32 @@
+:root {
+  /* HiTV Inspired Colors */
+  --primary: #9227f7; 
+  --primary-hover: #b366ff;
+  --secondary: #080808; 
+  --surface: #121212;
+  --surface-light: #1c1c1c;
+  --text-main: #FFFFFF;
+  --text-muted: #999999;
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --accent-blue: #00ecff;
+  --vip-gradient: linear-gradient(90deg, #9227f7 0%, #b366ff 100%);
+  
+  /* Fonts */
+  --font-family: 'Outfit', 'Inter', sans-serif;
+  
+  /* Spacing */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+  
+  /* Transitions */
+  --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@font-face {
+  font-family: 'Outfit';
+  src: url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap');
+}
