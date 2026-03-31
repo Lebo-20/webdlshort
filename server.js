@@ -82,8 +82,8 @@ app.get('/proxy', async (req, res) => {
  */
 app.use(express.static(path.join(__dirname, 'dist')));
 
-// Fallback to index.html for SPA routing
-app.get('*', (req, res) => {
+// Serve React App for all unknown routes (Single Page Application)
+app.get('(.*)', (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 

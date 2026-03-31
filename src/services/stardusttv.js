@@ -46,7 +46,7 @@ export const searchStardustDramas = (q, lang = DEFAULT_LANG, page = 1, page_size
 };
 
 export const getDramaDetail = (id, lang = DEFAULT_LANG) => {
-  return stardusttvService.get('/api/v1/drama-detail', { params: { id, lang } });
+  return stardusttvService.get(`/api/v1/drama/${id}`, { params: { lang } });
 };
 
 export const getStream = (id, episode, lang = DEFAULT_LANG) => {

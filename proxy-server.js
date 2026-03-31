@@ -85,6 +85,22 @@ app.get('/proxy', async (req, res) => {
       response.data.on('end', () => {
         // --- SECURE MANIFEST REWRITING ---
         // We parse the .m3u8 line by line to inject our proxy URL
+        const targetUrlObj = new URL(targetUrl);
+        
+        const resolveUrl = (relPath) => {
+          if (relPath.startsWith('http')) return relPath;
+          try {
+            const absolute = new URL(relPath, targetUrlObj.href);
+            // Manually copy over base URL search params (e.g. __cookie)
+            targetUrlObj.searchParams.forEach((val, key) => {
+              if (!absolute.searchParams.has(key)) absolute.searchParams.append(key, val);
+            });
+            return absolute.href;
+          } catch (e) {
+            return relPath;
+          }
+        };
+
         const lines = playlistData.split(/\r?\n/);
         const rewrittenLines = lines.map(line => {
           const trimmed = line.trim();
@@ -96,23 +112,14 @@ app.get('/proxy', async (req, res) => {
             // Special Case: EXT-X-STREAM-INF (Variant playlists)
             // or tags that contain URIs like #EXT-X-KEY, #EXT-X-MAP, etc.
             return trimmed.replace(/(URI|URL)=["']([^"']+)["']/g, (match, attr, val) => {
-              try {
-                const absoluteUrl = new URL(val, targetUrl).toString();
-                return `${attr}="/proxy?url=${encodeURIComponent(absoluteUrl)}"`;
-              } catch (e) {
-                return match;
-              }
+              const absoluteUrl = resolveUrl(val);
+              return `${attr}="/proxy?url=${encodeURIComponent(absoluteUrl)}"`;
             });
           }
 
           // It's a segment or variant playlist URL line
-          try {
-            // Resolve relative URLs to absolute, PRESERVING existing query parameters (Signed URLs)
-            const absoluteUrl = new URL(trimmed, targetUrl).toString();
-            return `/proxy?url=${encodeURIComponent(absoluteUrl)}`;
-          } catch (e) {
-            return line; // Fallback to original if URL resolution fails
-          }
+          const absoluteUrl = resolveUrl(trimmed);
+          return `/proxy?url=${encodeURIComponent(absoluteUrl)}`;
         });
 
         res.send(rewrittenLines.join('\n'));

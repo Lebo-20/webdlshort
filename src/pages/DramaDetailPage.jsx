@@ -41,9 +41,9 @@ const DramaDetailPage = () => {
     let eps = [];
     if (response) {
       d = response.drama || response.program || response.videoInfo || response.bswitc || response.dgiv?.bswitc || response.book || response.data || response;
-      eps = response.episodes || response.episodesInfo?.rows || response.episodesInfo || response.ebeer || response.dgiv?.ebeer || response.chapters || response.payloads || [];
+      eps = response.episodes || response.episodesInfo?.rows || response.episodesInfo || response.ebeer || response.dgiv?.ebeer || response.chapterList || response.chapter_list || response.chapters || response.payloads || [];
       if (!Array.isArray(eps) && typeof eps === 'object') {
-        eps = eps.rows || eps.list || eps.items || [];
+        eps = eps.rows || eps.list || eps.items || eps.chapterList || [];
       }
       if (!Array.isArray(eps)) eps = [];
       
@@ -120,7 +120,7 @@ const DramaDetailPage = () => {
         setStreamLoading(true);
         try {
           let res;
-          if (platform === 'hishort') res = await hishortAPI.getStream(currentEpisode.slug);
+          if (platform === 'hishort') res = await hishortAPI.getStream(currentEpisode.slug || currentEpisode.id || currentEpisode.chapterId || currentEpisode.orderNumber);
           if (platform === 'snackshort') res = await snackshortAPI.getStream(trueId, currentEpisode.chapterId, currentLang);
           if (platform === 'stardusttv') res = await stardusttvAPI.getStream(trueId, currentEpisode.orderNumber || (episodes.indexOf(currentEpisode) + 1), currentLang);
           if (platform === 'flickreels') res = await flickreelsAPI.getStream(trueId, currentEpisode.chapterNumber || (episodes.indexOf(currentEpisode) + 1), currentLang);
@@ -137,12 +137,28 @@ const DramaDetailPage = () => {
           let streamData = res?.data || res?.dgiv || res?.playletInfo || res?.payloads?.[0] || res;
           if (typeof streamData === 'string' && streamData.startsWith('#EXTM3U')) {
             const origin = window.location.origin;
-            const baseUrl = res?.url || ''; // Get original CDN URL from Vigloo API response
+            const baseUrlStr = res?.url || ''; // Get original CDN URL from Vigloo API response
+            const baseUrlObj = baseUrlStr ? new URL(baseUrlStr) : null;
+            
+            const resolveUrl = (relPath) => {
+              if (relPath.startsWith('http')) return relPath;
+              if (!baseUrlObj) return relPath;
+              try { // Retain query parameters like __cookie natively
+                const absolute = new URL(relPath, baseUrlObj.href);
+                baseUrlObj.searchParams.forEach((val, key) => {
+                  if (!absolute.searchParams.has(key)) absolute.searchParams.append(key, val);
+                });
+                return absolute.href;
+              } catch (e) {
+                return relPath;
+              }
+            };
+
             const lines = streamData.split('\n');
             const processedManifest = lines.map(line => {
               const trimmed = line.trim();
               if (!trimmed || trimmed.startsWith('#')) return line;
-              let abs = trimmed.startsWith('http') ? trimmed : (baseUrl ? new URL(trimmed, baseUrl).href : trimmed);
+              const abs = resolveUrl(trimmed);
               return `/proxy?url=${encodeURIComponent(abs)}`;
             }).join('\n');
             
@@ -150,7 +166,7 @@ const DramaDetailPage = () => {
             // Also rewrite attributes like URI="..." in tags
             finalManifest = finalManifest.replace(/(URI|URL)=["']([^"']+)["']/g, (match, attr, val) => {
               if (val.startsWith('http') || val.startsWith('/proxy')) return match;
-              let abs = val.startsWith('http') ? val : (baseUrl ? new URL(val, baseUrl).href : val);
+              const abs = resolveUrl(val);
               return `${attr}="/proxy?url=${encodeURIComponent(abs)}"`;
             });
             

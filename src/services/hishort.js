@@ -35,6 +35,6 @@ export const getHiHome = () => apiService.get('/api/v1/home');
 
 export const getHiSearch = (q) => apiService.get(`/api/v1/search/${q}`);
 
-export const getDramaDetail = (id) => apiService.get(`/api/v1/drama/${id}`);
+export const getHiDetail = (id) => apiService.get(`/api/v1/drama/${id}`);
 
 export const getStream = (slug) => apiService.get(`/api/v1/episode/${slug}`);
