@@ -42,7 +42,8 @@ export const getViglooStream = async (seasonId, ep) => {
   const response = await fetch(`${VIGLOO_BASE_URL}/api/v1/stream?seasonId=${seasonId}&ep=${ep}`, { headers });
   const contentType = response.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
-    return await response.json();
+    const data = await response.json();
+    return { data, url: response.url };
   }
   // If not JSON, return structured object with data and original request URL for baseUrl resolving
   const text = await response.text();

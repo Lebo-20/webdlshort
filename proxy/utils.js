@@ -42,5 +42,6 @@ export const identifyCDN = (url) => {
   if (url.includes('cloudfront.net') || url.includes('cf.velolo.tv')) return 'CLOUDFRONT';
   if (url.includes('bunnycdn.com') || url.includes('bunny.velolo.tv')) return 'BUNNY';
   if (url.includes('akamai') || url.includes('akamaized.net')) return 'AKAMAI';
+  if (url.includes('yuwann.com') || url.includes('fishnovel.com')) return 'HISHORT';
   return 'GENERIC';
 };

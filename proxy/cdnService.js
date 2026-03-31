@@ -39,6 +39,14 @@ const CDN_ADAPTERS = {
       'Referer': `${origin}/`,
       'Origin': origin
     };
+  },
+  HISHORT: (originalUrl) => {
+    return {
+      'Referer': 'https://www.hishort.tv/',
+      'Origin': 'https://www.hishort.tv',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Site': 'cross-site'
+    };
   }
 };
 

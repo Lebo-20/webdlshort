@@ -112,6 +112,7 @@ const DramaDetailPage = () => {
 
   // Fetch Async Stream URLs for specific platforms
   useEffect(() => {
+    let isMounted = true;
     const fetchStream = async () => {
       if (!currentEpisode) return;
       const asyncPlatforms = ['hishort', 'snackshort', 'stardusttv', 'flickreels', 'vigloo', 'dotdrama'];
@@ -134,54 +135,26 @@ const DramaDetailPage = () => {
             const foundEp = (res.dgiv?.ebeer || res.data?.ebeer || res.ebeer || []).find(e => e.ewheel === currentEpisode.ewheel);
             if (foundEp) res = foundEp;
           }
-          let streamData = res?.data || res?.dgiv || res?.playletInfo || res?.payloads?.[0] || res;
-          if (typeof streamData === 'string' && streamData.startsWith('#EXTM3U')) {
-            const origin = window.location.origin;
-            const baseUrlStr = res?.url || ''; // Get original CDN URL from Vigloo API response
-            const baseUrlObj = baseUrlStr ? new URL(baseUrlStr) : null;
-            
-            const resolveUrl = (relPath) => {
-              if (relPath.startsWith('http')) return relPath;
-              if (!baseUrlObj) return relPath;
-              try { // Retain query parameters like __cookie natively
-                const absolute = new URL(relPath, baseUrlObj.href);
-                baseUrlObj.searchParams.forEach((val, key) => {
-                  if (!absolute.searchParams.has(key)) absolute.searchParams.append(key, val);
-                });
-                return absolute.href;
-              } catch (e) {
-                return relPath;
-              }
-            };
 
-            const lines = streamData.split('\n');
-            const processedManifest = lines.map(line => {
-              const trimmed = line.trim();
-              if (!trimmed || trimmed.startsWith('#')) return line;
-              const abs = resolveUrl(trimmed);
-              return `/proxy?url=${encodeURIComponent(abs)}`;
-            }).join('\n');
-            
-            let finalManifest = processedManifest;
-            // Also rewrite attributes like URI="..." in tags
-            finalManifest = finalManifest.replace(/(URI|URL)=["']([^"']+)["']/g, (match, attr, val) => {
-              if (val.startsWith('http') || val.startsWith('/proxy')) return match;
-              const abs = resolveUrl(val);
-              return `${attr}="/proxy?url=${encodeURIComponent(abs)}"`;
-            });
-            
-            const blob = new Blob([finalManifest], { type: 'application/vnd.apple.mpegurl' });
-            streamData = URL.createObjectURL(blob);
-          } else if (typeof streamData === 'string' && streamData.startsWith('http')) {
-             // If it's a URL, wrap it in our backend proxy
-             streamData = `/proxy?url=${encodeURIComponent(streamData)}`;
+          if (!isMounted) return;
+
+          let streamData = res?.data || res?.dgiv || res?.playletInfo || res?.payloads?.[0] || res;
+          
+          if (typeof streamData === 'string' && (streamData.startsWith('#EXTM3U') || streamData.startsWith('http'))) {
+            // Point directly to our robust backend proxy instead of local blob rewriting
+            const sourceUrl = res?.url || (typeof streamData === 'string' && streamData.startsWith('http') ? streamData : null);
+            if (sourceUrl) {
+              streamData = `/proxy?url=${encodeURIComponent(sourceUrl)}`;
+            } else if (typeof streamData === 'string' && streamData.startsWith('http')) {
+              streamData = `/proxy?url=${encodeURIComponent(streamData)}`;
+            }
           }
           
           setEpisodeStream(streamData);
         } catch (err) {
           console.error("Stream fetch failed:", err);
         } finally {
-          setStreamLoading(false);
+          if (isMounted) setStreamLoading(false);
         }
       } else {
         setEpisodeStream(null);
@@ -189,6 +162,7 @@ const DramaDetailPage = () => {
     };
     fetchStream();
     return () => {
+      isMounted = false;
       if (typeof episodeStream === 'string' && episodeStream.startsWith('blob:')) {
         URL.revokeObjectURL(episodeStream);
       }

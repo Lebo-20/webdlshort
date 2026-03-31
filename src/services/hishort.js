@@ -5,7 +5,8 @@ const handleResponse = async (response) => {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.message || `HTTP Error: ${response.status}`);
   }
-  return response.json();
+  const data = await response.json();
+  return { data, url: response.url };
 };
 
 export const apiService = {

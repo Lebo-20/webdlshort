@@ -15,49 +15,72 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-// Performance Agents
-const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 100 });
-const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 100 });
-const proxyClient = axios.create({ httpAgent, httpsAgent, timeout: 30000, validateStatus: false });
-
 // Middlewares
 app.use(cors());
 app.use(compression());
 
+// Performance Agents
+const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 100 });
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 100 });
+const proxyClient = axios.create({ 
+  httpAgent, 
+  httpsAgent, 
+  timeout: 30000, 
+  validateStatus: false,
+  responseType: 'stream' // Default to stream for performance and memory
+});
+
 /**
- * HLS PROXY LOGIC (Integrated)
+ * HLS PROXY LOGIC
  */
 app.get('/proxy', async (req, res) => {
-  const encodedUrl = req.query.url;
-  const cookieVal = req.query.cookie || req.query.__cookie;
+  const { url: encodedUrl, cookie: cookieVal, __cookie } = req.query;
+  const activeCookie = cookieVal || __cookie;
+  
   if (!encodedUrl) return res.status(400).send('URL missing');
 
+  let targetUrl;
   try {
-    const targetUrl = decodeURIComponent(encodedUrl);
+    targetUrl = decodeURIComponent(encodedUrl);
+    if (!targetUrl.startsWith('http')) {
+       throw new Error('Invalid protocol');
+    }
+  } catch (e) {
+    return res.status(400).send('Invalid target URL');
+  }
+
+  try {
     const headers = getHeadersForRequest(targetUrl);
-    if (cookieVal) headers['Cookie'] = cookieVal;
+    if (activeCookie) headers['Cookie'] = activeCookie;
 
-    // Use stream first to handle large files efficiently, 
-    // we'll switch based on Content-Type for M3U8 resolution.
-    const response = await proxyClient({
-      method: 'get',
-      url: targetUrl,
-      headers: headers,
-      responseType: 'stream',
-      maxRedirects: 5
-    });
+    const response = await proxyClient.get(targetUrl, { headers });
 
+    // Determine if we need to rewrite this content (M3U8)
     const contentType = (response.headers['content-type'] || '').toLowerCase();
-    const isM3U8 = contentType.includes('mpegurl') || contentType.includes('m3u8') || targetUrl.toLowerCase().includes('.m3u8');
+    const isM3U8 = contentType.includes('mpegurl') || 
+                   contentType.includes('m3u8') || 
+                   targetUrl.toLowerCase().includes('.m3u8');
 
     res.status(response.status);
+    
+    // Copy essential headers from origin
+    ['content-disposition', 'cache-control', 'last-modified'].forEach(h => {
+        if (response.headers[h]) res.setHeader(h, response.headers[h]);
+    });
+    
+    // Force M3U8 content type if it's a playlist
     res.setHeader('Content-Type', isM3U8 ? 'application/vnd.apple.mpegurl' : (response.headers['content-type'] || 'video/mp2t'));
 
     if (isM3U8) {
-      // Collect the stream into a string for rewriting
+      // Collect stream for rewriting
       let playlistData = '';
-      for await (const chunk of response.data) {
-        playlistData += chunk.toString();
+      try {
+        for await (const chunk of response.data) {
+          playlistData += chunk.toString('utf8');
+        }
+      } catch (err) {
+        console.error("Stream collection error:", err.message);
+        return res.status(502).send("Failed to collect manifest stream");
       }
 
       const lines = playlistData.split(/\r?\n/);
@@ -65,46 +88,59 @@ app.get('/proxy', async (req, res) => {
         const trimmed = line.trim();
         if (!trimmed) return line;
         
-        // Rewrite Logic
+        // Handle tags with URIs (e.g., #EXT-X-KEY, #EXT-X-MAP, #EXT-X-STREAM-INF)
         if (trimmed.startsWith('#')) {
           return trimmed.replace(/(URI|URL)=["']([^"']+)["']/g, (match, attr, val) => {
             if (val.startsWith('http') || val.startsWith('/proxy')) return match;
             const abs = resolveUrl(val, targetUrl);
             let p = `/proxy?url=${encodeURIComponent(abs)}`;
-            if (cookieVal) p += `&cookie=${encodeURIComponent(cookieVal)}`;
+            if (activeCookie) p += `&cookie=${encodeURIComponent(activeCookie)}`;
             return `${attr}="${p}"`;
           });
         }
         
-        // URL line (segment or variant)
+        // Segment or Variant Playlist URL lines
         const abs = resolveUrl(trimmed, targetUrl);
         let p = `/proxy?url=${encodeURIComponent(abs)}`;
-        if (cookieVal) p += `&cookie=${encodeURIComponent(cookieVal)}`;
+        if (activeCookie) p += `&cookie=${encodeURIComponent(activeCookie)}`;
         return p;
       });
+      
       res.send(rewritten.join('\n'));
     } else {
-      // Media Segments: Direct pipe for performance
+      // Direct pipe segments (TS, MP4, etc.)
       response.data.pipe(res);
+      
+      response.data.on('error', (err) => {
+        console.error("Pipe error:", err.message);
+        if (!res.headersSent) res.status(502).end();
+      });
     }
   } catch (error) {
-    console.error(`[Proxy Error] ${encodedUrl}:`, error.message);
-    if (!res.headersSent) res.status(502).send(`Proxy Error: ${error.message}`);
+    console.error(`[CRITICAL PROXY ERROR] ${targetUrl}:`, error.stack || error.message);
+    if (!res.headersSent) {
+      res.status(502).send(`Proxy Error: ${error.message}`);
+    }
   }
 });
 
 /**
- * SERVE FRONTEND (Production Build)
+ * Static Frontend
  */
-app.use(express.static(path.join(__dirname, 'dist')));
+const distPath = path.join(__dirname, 'dist');
+app.use(express.static(distPath));
 
-// Serve React App for all unknown routes (Single Page Application)
-app.get('(.*)', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+// SPA Fallback
+app.get('/*splat', (req, res) => {
+  const indexFile = path.join(distPath, 'index.html');
+  res.sendFile(indexFile, (err) => {
+    if (err) {
+      res.status(404).send('Frontend not built. Run npm run build');
+    }
+  });
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n\x1b[32m🚀 SERVER VPS RUNNING AT http://localhost:${PORT}\x1b[0m`);
-  console.log(`\x1b[36m- Serving Frontend: /dist`);
-  console.log(`\x1b[36m- Active HLS Proxy: /proxy\x1b[0m\n`);
+  console.log(`\n\x1b[32m🚀 SERVER RUNNING AT http://localhost:${PORT}\x1b[0m`);
+  console.log(`\x1b[36m- Active Proxy: /proxy\x1b[0m\n`);
 });
