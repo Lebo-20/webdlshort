@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+import { cloudflare } from "@cloudflare/vite-plugin";
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cloudflare()],
   server: {
     allowedHosts: ["further-participate-neither-therapeutic.trycloudflare.com", "ultram-calculator-ping-through.trycloudflare.com"],
     proxy: {
@@ -14,5 +16,3 @@ export default defineConfig({
     }
   }
 })
-
-
