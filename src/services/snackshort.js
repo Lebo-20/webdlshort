@@ -64,6 +64,10 @@ export const getDramaDetail = (bookId, lang = DEFAULT_LANG) => {
   return snackshortService.get(`/api/v1/book/${bookId}`, { params: { lang: mapCodeToSnackLang(lang) } });
 };
 
+export const getSnackEpisodes = (bookId, lang = DEFAULT_LANG) => {
+  return snackshortService.get(`/api/v1/book/${bookId}/chapters`, { params: { lang: mapCodeToSnackLang(lang) } });
+};
+
 export const getStream = (bookId, chapterId, lang = DEFAULT_LANG) => {
   return snackshortService.get(`/api/v1/book/${bookId}/episode/${chapterId}`, { params: { lang: mapCodeToSnackLang(lang) } });
 };

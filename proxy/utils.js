@@ -21,9 +21,14 @@ export const getRotatingUA = () => USER_AGENTS[Math.floor(Math.random() * USER_A
 export const resolveUrl = (relativePath, baseUri) => {
   try {
     const absolute = new URL(relativePath, baseUri);
-    // Explicitly ensure query parameters from baseUri are inherited if NOT present in relativePath (optional)
-    // Most CDNs (like CloudFront) put the signature on EVERY segment line or as a base param.
-    // Standard URL resolution already preserves query params if they're part of the relativePath.
+    const baseObj = new URL(baseUri);
+    // Explicitly copy search parameters from baseUri to the absolute URL.
+    // This ensures signed cookies/URL signatures (__cookie, etc.) are kept across manifest segments.
+    baseObj.searchParams.forEach((value, key) => {
+      if (!absolute.searchParams.has(key)) {
+        absolute.searchParams.append(key, value);
+      }
+    });
     return absolute.toString();
   } catch (e) {
     return relativePath;

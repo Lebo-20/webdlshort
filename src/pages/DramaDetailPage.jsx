@@ -218,20 +218,22 @@ const DramaDetailPage = () => {
     if (typeof s === 'string' && (s.startsWith('http') || s.startsWith('/') || s.startsWith('blob:'))) {
       return s;
     }
-    const directFromStream = s?.h264 || s?.h265 || s?.videoUrl || s?.url || s?.playUrl || s?.streamUrl || s?.Mopp || s?.videoAddress || (s?.data?.playUrl) || (s?.servers && s.servers[0]?.url);
+    
+    // Aggressive catch-all for various stream object formats (including snake_case and nested structures)
+    const directFromStream = s?.h264 || s?.h265 || s?.videoUrl || s?.url || s?.playUrl || s?.play_url || s?.streamUrl || s?.stream_url || s?.Mopp || s?.Bcold || s?.videoAddress || s?.video_address || s?.video_addr || (s?.data?.playUrl) || (s?.data?.play_url) || (s?.servers && s.servers[0]?.url);
     if (directFromStream) {
       if (typeof directFromStream === 'string' && directFromStream.includes('.m3u8')) return `/proxy?url=${encodeURIComponent(directFromStream)}`;
       return directFromStream;
     }
 
     // Then try flat fields in the episode object itself
-    const directUrl = episode?.h264 || episode?.h265 || episode?.videoUrl || episode?.url || episode?.playUrl || episode?.streamUrl || episode?.Mopp || episode?.videoAddress || (episode?.data?.playUrl) || (episode?.servers && episode?.servers[0]?.url) || '';
+    const directUrl = episode?.h264 || episode?.h265 || episode?.videoUrl || episode?.url || episode?.playUrl || episode?.play_url || episode?.streamUrl || episode?.stream_url || episode?.Mopp || episode?.Bcold || episode?.videoAddress || episode?.video_address || (episode?.data?.playUrl) || (episode?.servers && episode?.servers[0]?.url) || '';
     if (directUrl) {
       if (typeof directUrl === 'string' && directUrl.includes('.m3u8')) return `/proxy?url=${encodeURIComponent(directUrl)}`;
       return directUrl;
     }
 
-    // Handle nested pphys structure (DotDrama, Stardust legacy, DigiV-based)
+    // Handle nested pphys structure (DotDrama, DigiV-based)
     if (episode?.pphys && Array.isArray(episode.pphys) && episode.pphys.length > 0) {
       const p = episode.pphys.find(p => p.Dbag === '720P') || episode.pphys[0];
       return p?.Mopp || p?.Bcold || '';

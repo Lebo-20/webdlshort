@@ -34,35 +34,49 @@ app.get('/proxy', async (req, res) => {
 
   try {
     const targetUrl = decodeURIComponent(encodedUrl);
-    const isM3U8 = targetUrl.toLowerCase().includes('.m3u8');
     const headers = getHeadersForRequest(targetUrl);
     if (cookieVal) headers['Cookie'] = cookieVal;
 
+    // Use stream first to handle large files efficiently, 
+    // we'll switch based on Content-Type for M3U8 resolution.
     const response = await proxyClient({
       method: 'get',
       url: targetUrl,
       headers: headers,
-      responseType: isM3U8 ? 'text' : 'stream',
+      responseType: 'stream',
       maxRedirects: 5
     });
 
+    const contentType = (response.headers['content-type'] || '').toLowerCase();
+    const isM3U8 = contentType.includes('mpegurl') || contentType.includes('m3u8') || targetUrl.toLowerCase().includes('.m3u8');
+
     res.status(response.status);
-    const contentType = response.headers['content-type'] || (isM3U8 ? 'application/vnd.apple.mpegurl' : 'video/mp2t');
-    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Type', isM3U8 ? 'application/vnd.apple.mpegurl' : (response.headers['content-type'] || 'video/mp2t'));
 
     if (isM3U8) {
-      const lines = response.data.split(/\r?\n/);
+      // Collect the stream into a string for rewriting
+      let playlistData = '';
+      for await (const chunk of response.data) {
+        playlistData += chunk.toString();
+      }
+
+      const lines = playlistData.split(/\r?\n/);
       const rewritten = lines.map(line => {
         const trimmed = line.trim();
         if (!trimmed) return line;
+        
+        // Rewrite Logic
         if (trimmed.startsWith('#')) {
           return trimmed.replace(/(URI|URL)=["']([^"']+)["']/g, (match, attr, val) => {
+            if (val.startsWith('http') || val.startsWith('/proxy')) return match;
             const abs = resolveUrl(val, targetUrl);
             let p = `/proxy?url=${encodeURIComponent(abs)}`;
             if (cookieVal) p += `&cookie=${encodeURIComponent(cookieVal)}`;
             return `${attr}="${p}"`;
           });
         }
+        
+        // URL line (segment or variant)
         const abs = resolveUrl(trimmed, targetUrl);
         let p = `/proxy?url=${encodeURIComponent(abs)}`;
         if (cookieVal) p += `&cookie=${encodeURIComponent(cookieVal)}`;
@@ -70,10 +84,12 @@ app.get('/proxy', async (req, res) => {
       });
       res.send(rewritten.join('\n'));
     } else {
+      // Media Segments: Direct pipe for performance
       response.data.pipe(res);
     }
   } catch (error) {
-    if (!res.headersSent) res.status(500).send(error.message);
+    console.error(`[Proxy Error] ${encodedUrl}:`, error.message);
+    if (!res.headersSent) res.status(502).send(`Proxy Error: ${error.message}`);
   }
 });
 

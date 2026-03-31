@@ -88,7 +88,18 @@ export const useDramaData = (dramaId = null, options = {}, platform = 'all') => 
             case 'dotdrama': res = await dotdramaAPI.getDramaDetail(actualId); break;
             case 'microdrama': res = await microdramaAPI.getDramaDetail(actualId, options.lang); break;
             case 'stardusttv': res = await stardusttvAPI.getDramaDetail(actualId, options.lang); break;
-            case 'snackshort': res = await snackshortAPI.getDramaDetail(actualId, options.lang); break;
+            case 'snackshort': {
+              const [dRes, eRes] = await Promise.all([
+                snackshortAPI.getDramaDetail(actualId, options.lang).catch(() => ({})),
+                snackshortAPI.getSnackEpisodes(actualId, options.lang).catch(() => ({}))
+              ]);
+              const meta = dRes.data?.data || dRes.data || dRes;
+              let episodeList = toArray(eRes);
+              if (eRes?.data?.data && Array.isArray(eRes.data.data)) episodeList = eRes.data.data;
+              else if (eRes?.data && Array.isArray(eRes.data)) episodeList = eRes.data;
+              res = { ...meta, episodes: episodeList };
+              break;
+            }
             case 'starshort': {
               const [dRes, eRes] = await Promise.all([
                 starshortAPI.getDramaDetail(actualId, options.lang).catch(() => ({})),
